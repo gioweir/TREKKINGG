@@ -27,6 +27,9 @@ button.sec{background:var(--acc2);color:var(--acc)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
 .row>div{flex:1 1 140px}
 .row input,.row select{width:100%}
+.riga-due{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;align-items:start}
+.riga-due section{margin-bottom:0}
+@media (max-width:700px){.riga-due{grid-template-columns:1fr}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
 .fl{display:flex;justify-content:space-between;font-size:13px;color:var(--ink);margin-bottom:2px}
 .fl b{color:var(--acc);font-weight:600}
@@ -52,6 +55,9 @@ input[type=range]{width:100%;padding:0;border:0;background:none;accent-color:var
 .actions a{text-decoration:none;padding:8px 12px;border-radius:8px;background:var(--acc);color:#fff;font-size:14px}
 .actions a.sec{background:var(--acc2);color:var(--acc)}
 .map{height:280px;border-radius:10px;margin-top:10px;border:1px solid var(--bd)}
+#userList{padding:0 12px 8px}
+#userList label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink);margin:2px 0}
+#userList input{padding:0}
 .demo{background:#fdecc8;color:#7a5200;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:13px}
 </style>
 </head>
@@ -64,11 +70,15 @@ input[type=range]{width:100%;padding:0;border:0;background:none;accent-color:var
   <a id="lSheet" href="#" target="_blank" rel="noopener">Aggiungi percorso: apri il foglio</a>
   <a id="lFolder" href="#" target="_blank" rel="noopener">Carica GPX: apri la cartella</a>
   <div class="hint">Nuova riga nel foglio e file con lo stesso numero (es. 032.gpx).</div>
+  <div class="hint">Mostra solo i percorsi di (nessuna spunta = tutti):</div>
+  <div id="userList"></div>
   <button id="btnReload">Ricarica i dati</button>
  </div>
 </header>
 <main>
 <div id="demo" class="demo" style="display:none">Dati di esempio: imposta l'indirizzo dello script in <code>API_URL</code>.</div>
+
+<div class="riga-due">
 
 <section>
 <h2>1. Dove sei</h2>
@@ -86,6 +96,8 @@ input[type=range]{width:100%;padding:0;border:0;background:none;accent-color:var
 <div class="fl"><span>Ritmo di cammino</span><b id="paceV"></b></div>
 <input id="pace" type="range" min="10" max="40" step="1" value="20">
 </section>
+
+</div>
 
 <section>
 <h2>3. Filtri</h2>
@@ -167,6 +179,16 @@ function setupRanges(){
 function updPace(){$("paceV").textContent=pace()+" min/km ("+(60/pace()).toFixed(1)+" km/h)";}
 function updDrive(){const v=+$("fDrive").value,mx=+$("fDrive").max;$("driveV").textContent=v>=mx?"nessun limite":"max "+fmtMin(v);}
 
+let USERS=new Set(JSON.parse(localStorage.getItem("users")||"[]"));
+function buildUsers(){
+  const u=[...new Set(DATA.map(d=>String(d.utente||"").trim()).filter(Boolean))].sort();
+  $("userList").innerHTML=u.length?u.map(x=>`<label><input type="checkbox" value="${x}" ${USERS.has(x)?"checked":""}> ${x}</label>`).join(""):'<div class="hint">Nessun utente nel foglio.</div>';
+  $("userList").querySelectorAll("input").forEach(i=>i.onchange=()=>{
+    if(i.checked)USERS.add(i.value);else USERS.delete(i.value);
+    localStorage.setItem("users",JSON.stringify([...USERS]));render();
+  });
+}
+
 async function load(){
   ERR="";
   if(!API_URL){DATA=DEMO;$("demo").style.display="block";}
@@ -183,6 +205,7 @@ async function load(){
   const m=[...new Set(DATA.map(d=>d.montagna).filter(Boolean))].sort();
   const cur=$("fMont").value;
   $("fMont").innerHTML='<option value="">Tutte</option>'+m.map(x=>`<option>${x}</option>`).join("");$("fMont").value=cur;
+  buildUsers();
   setupRanges();
   if(!POS){const s=localStorage.getItem("pos");if(s){try{const o=JSON.parse(s);setPos(o.lat,o.lon,o.label);return;}catch(e){}}}
   render();
@@ -234,6 +257,7 @@ function filtered(){
   const out=[];
   for(const d of DATA){
     const w=walkMin(d),dr=DRIVE[d.index];
+    if(USERS.size&&!USERS.has(String(d.utente||"").trim()))continue;
     if(!f.noGpx&&d.km==null)continue;
     if(drvOn&&(!dr||dr.min>drv))continue;
     if(!rng(d.km,"km")||!rng(d.dislivello,"dl")||!rng(w,"t"))continue;
@@ -266,7 +290,8 @@ function render(){
       rif?`<span class="badge">Rifugio${d.cibo?" · cibo "+d.cibo:""}</span>`:"",
       d.parcheggio?`<span class="badge">Parcheggio ${isNaN(+d.parcheggio)?"a pagamento":d.parcheggio+" €"}</span>`:"",
       (d.funivia||"").toLowerCase()==="si"?`<span class="badge">Funivia</span>`:"",
-      d.km==null?`<span class="badge warn">GPX mancante</span>`:""].join("");
+      d.km==null?`<span class="badge warn">GPX mancante</span>`:"",
+      d.utente?`<span class="badge">Utente: ${d.utente}</span>`:""].join("");
     return `<div class="card"><h3>${d.index} · ${d.partenza||""} → ${d.arrivo||""}</h3>
     <div class="sub">${d.tappe||""}</div><div>${b}</div>
     <div class="stats"><div><b>${d.km!=null?d.km.toFixed(1)+" km":"n.d."}</b>percorso</div>

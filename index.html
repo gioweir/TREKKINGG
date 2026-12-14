@@ -175,6 +175,7 @@ async function load(){
     try{j=JSON.parse(t);}catch(e){throw new Error("risposta non JSON (accesso o errore dello script): "+t.slice(0,120).replace(/<[^>]+>/g," "));}
     if(j.error)throw new Error(j.error);
     DATA=j.items||[];LINKS=j;
+    DATA.forEach(d=>{for(const k in d){if(String(d[k]).toLowerCase()==="undefined")d[k]="";}});
     if(!DATA.length)ERR="Lo script risponde ma non ci sono righe nel foglio.";
   }catch(e){ERR="Errore nel caricamento: "+e.message;DATA=[];}}
   if(LINKS.sheetUrl)$("lSheet").href=LINKS.sheetUrl;

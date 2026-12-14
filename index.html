@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portale Sentieri</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#1f2a24;--mut:#66736b;--acc:#2f6b4f;--acc2:#e6f0ea;--bd:#d9e0db}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--acc);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;position:relative}
+header h1{margin:0;font-size:20px}
+#gear{background:transparent;color:#fff;font-size:22px;padding:2px 8px;border-radius:8px}
+#settings{display:none;position:absolute;right:12px;top:52px;background:#fff;color:var(--ink);border:1px solid var(--bd);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:6px;z-index:2000;min-width:230px}
+#settings a,#settings button{display:block;width:100%;text-align:left;padding:10px 12px;color:var(--ink);text-decoration:none;background:none;border-radius:8px;font-size:14px}
+#settings a:hover,#settings button:hover{background:var(--acc2)}
+#settings .hint{font-size:12px;color:var(--mut);padding:4px 12px 8px}
+main{max-width:980px;margin:0 auto;padding:12px}
+section{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:15px;margin:0 0 10px;color:var(--acc)}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
+input,select,button{font:inherit;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:#fff;max-width:100%}
+button{cursor:pointer;background:var(--acc);color:#fff;border:0}
+button.sec{background:var(--acc2);color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>div{flex:1 1 140px}
+.row input,.row select{width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.fl{display:flex;justify-content:space-between;font-size:13px;color:var(--ink);margin-bottom:2px}
+.fl b{color:var(--acc);font-weight:600}
+input[type=range]{width:100%;padding:0;border:0;background:none;accent-color:var(--acc);height:28px;margin:0}
+.dual{position:relative;height:28px}
+.dual .tr{position:absolute;left:0;right:0;top:12px;height:4px;border-radius:2px;background:var(--bd)}
+.dual input{position:absolute;left:0;top:0;pointer-events:none;-webkit-appearance:none;appearance:none;background:none}
+.dual input::-webkit-slider-runnable-track{-webkit-appearance:none;background:none;height:4px}
+.dual input::-moz-range-track{background:none;height:4px}
+.dual input::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--acc);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);margin-top:-9px;cursor:pointer}
+.dual input::-moz-range-thumb{pointer-events:auto;width:18px;height:18px;border-radius:50%;background:var(--acc);border:2px solid #fff;cursor:pointer}
+.chips label{display:inline-flex;align-items:center;gap:4px;font-size:14px;color:var(--ink);margin:0 10px 4px 0}
+.chips input{padding:0}
+#status{font-size:13px;color:var(--mut);margin-top:8px}
+.card{border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px;background:#fff}
+.card h3{margin:0 0 2px;font-size:16px}
+.sub{color:var(--mut);font-size:13px}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;font-size:14px}
+.stats b{display:block;font-size:17px}
+.badge{display:inline-block;background:var(--acc2);color:var(--acc);border-radius:999px;padding:2px 9px;font-size:12px;margin:2px 4px 2px 0}
+.badge.warn{background:#fdecc8;color:#7a5200}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.actions a{text-decoration:none;padding:8px 12px;border-radius:8px;background:var(--acc);color:#fff;font-size:14px}
+.actions a.sec{background:var(--acc2);color:var(--acc)}
+.map{height:280px;border-radius:10px;margin-top:10px;border:1px solid var(--bd)}
+.demo{background:#fdecc8;color:#7a5200;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+ <h1>Portale Sentieri</h1>
+ <button id="gear" title="Impostazioni" aria-label="Impostazioni">&#9881;</button>
+ <div id="settings">
+  <div class="hint">Per chi ha il permesso di modifica</div>
+  <a id="lSheet" href="#" target="_blank" rel="noopener">Aggiungi percorso: apri il foglio</a>
+  <a id="lFolder" href="#" target="_blank" rel="noopener">Carica GPX: apri la cartella</a>
+  <div class="hint">Nuova riga nel foglio e file con lo stesso numero (es. 032.gpx).</div>
+  <button id="btnReload">Ricarica i dati</button>
+ </div>
+</header>
+<main>
+<div id="demo" class="demo" style="display:none">Dati di esempio: imposta l'indirizzo dello script in <code>API_URL</code>.</div>
+
+<section>
+<h2>1. Dove sei</h2>
+<div class="row">
+ <div style="flex:3 1 220px"><label for="addr">Posizione (indirizzo, paese, luogo)</label><input id="addr" placeholder="es. Inveruno"></div>
+ <div style="flex:0 0 auto"><button id="btnSearch" class="sec">Cerca</button></div>
+ <div style="flex:0 0 auto"><button id="btnGps">Usa GPS</button></div>
+</div>
+<select id="geoResults" style="display:none;width:100%;margin-top:8px"></select>
+<div id="status">Posizione non impostata.</div>
+</section>
+
+<section>
+<h2>2. Il tuo ritmo</h2>
+<div class="fl"><span>Ritmo di cammino</span><b id="paceV"></b></div>
+<input id="pace" type="range" min="10" max="40" step="1" value="20">
+</section>
+
+<section>
+<h2>3. Filtri</h2>
+<div class="grid">
+ <div><div class="fl"><span>Distanza in auto</span><b id="driveV"></b></div><input id="fDrive" type="range" min="5" max="300" step="5" value="300"></div>
+ <div><div class="fl"><span>Distanza percorso</span><b id="kmV"></b></div><div class="dual" id="dKm"><div class="tr"></div><input type="range" class="lo"><input type="range" class="hi"></div></div>
+ <div><div class="fl"><span>Dislivello in salita</span><b id="dlV"></b></div><div class="dual" id="dDl"><div class="tr"></div><input type="range" class="lo"><input type="range" class="hi"></div></div>
+ <div><div class="fl"><span>Tempo di cammino</span><b id="tV"></b></div><div class="dual" id="dT"><div class="tr"></div><input type="range" class="lo"><input type="range" class="hi"></div></div>
+ <div><label>Rifugio</label><select id="fRif"><option value="">Indifferente</option><option value="si">Con rifugio</option><option value="no">Senza rifugio</option></select></div>
+ <div><label>Cibo al rifugio</label><select id="fCibo"><option value="">Indifferente</option><option value="buono">Buono o ottimo</option><option value="ottimo">Solo ottimo</option></select></div>
+ <div><label>Montagna</label><select id="fMont"><option value="">Tutte</option></select></div>
+ <div><label>Parcheggio</label><select id="fPark"><option value="">Indifferente</option><option value="free">Gratuito</option></select></div>
+ <div><label>Funivia</label><select id="fFun"><option value="">Indifferente</option><option value="no">Senza funivia</option><option value="si">Con funivia</option></select></div>
+</div>
+<div class="chips" style="margin-top:12px"><label style="display:inline">Difficoltà:</label>
+ <label><input type="checkbox" class="fDiff" value="T"> T</label>
+ <label><input type="checkbox" class="fDiff" value="E"> E</label>
+ <label><input type="checkbox" class="fDiff" value="EE"> EE</label>
+ <label><input type="checkbox" class="fDiff" value="EEA"> EEA</label>
+ <label><input type="checkbox" class="fDiff" value="?"> non indicata</label>
+</div>
+<div class="row" style="margin-top:10px">
+ <div><label for="sort">Ordina per</label><select id="sort"><option value="drive">Tempo in auto</option><option value="time">Tempo di cammino</option><option value="dl">Dislivello</option><option value="km">Distanza percorso</option><option value="idx">Numero</option></select></div>
+ <div style="flex:0 0 auto"><button id="btnReset" class="sec">Azzera filtri</button></div>
+</div>
+<div class="chips" style="margin-top:8px"><label><input type="checkbox" id="fNoGpx" checked> Mostra anche percorsi senza GPX</label></div>
+</section>
+
+<section><div id="err" class="demo" style="display:none"></div><h2 id="count">Percorsi</h2><div id="list"></div></section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbyGLjRCk7YGiBN6n2IL2bKVHeFrk-GF9HIdci17CNi-4BnlO4mnso9yO4KU2LD3FG5g/exec";
+const DEMO = [
+ {index:"101",partenza:"Colle Balisio",arrivo:"Rifugio Antonietta",montagna:"Grigna",difficolta:"E",rifugio:"si",cibo:"buono",parcheggio:"",funivia:"",km:8,dislivello:600,lat:45.9,lon:9.4,hasGpx:false},
+ {index:"102",partenza:"Piani d'Erna",arrivo:"Rifugio Marchett",montagna:"Resegone",difficolta:"E",rifugio:"si",cibo:"scarso",parcheggio:"3",funivia:"si",km:7,dislivello:350,lat:45.84,lon:9.4,hasGpx:false},
+ {index:"103",partenza:"Campuscedo",arrivo:"Piani di Artavaggio",montagna:"Valsassina",difficolta:"E",rifugio:"si",cibo:"ottimo",parcheggio:"",funivia:"",km:6,dislivello:500,lat:45.92,lon:9.43,hasGpx:false}
+];
+const $ = id => document.getElementById(id);
+let DATA=[],POS=null,DRIVE={},LINKS={},ERR="";
+const GPX={},OPEN=new Set(),MAPS={};
+const SL={km:{step:0.5,min:0,max:30,lo:0,hi:30},dl:{step:50,min:0,max:2000,lo:0,hi:2000},t:{step:15,min:0,max:600,lo:0,hi:600}};
+const DUAL={km:"dKm",dl:"dDl",t:"dT"};
+
+const rad=d=>d*Math.PI/180;
+function hav(a,b,c,d){const R=6371,x=rad(c-a),y=rad(d-b);const h=Math.sin(x/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+function fmtMin(m){if(m==null)return "n.d.";m=Math.round(m);const h=Math.floor(m/60);return h?h+" h "+String(m%60).padStart(2,"0")+" min":m+" min";}
+const pace=()=>+$("pace").value||20;
+const walkMin=r=>r.km==null?null:r.km*pace();
+
+function initDual(k){
+  const s=SL[k],box=$(DUAL[k]),lo=box.querySelector(".lo"),hi=box.querySelector(".hi");
+  [lo,hi].forEach(i=>{i.min=s.min;i.max=s.max;i.step=s.step;});
+  lo.value=s.lo=s.min;hi.value=s.hi=s.max;
+  const upd=()=>{
+    let a=+lo.value,b=+hi.value;
+    if(a>b){if(document.activeElement===lo){a=b;lo.value=a;}else{b=a;hi.value=b;}}
+    s.lo=a;s.hi=b;paintDual(k);render();
+  };
+  lo.oninput=upd;hi.oninput=upd;paintDual(k);
+}
+function paintDual(k){
+  const s=SL[k],box=$(DUAL[k]),tr=box.querySelector(".tr"),p=v=>(v-s.min)/(s.max-s.min)*100;
+  tr.style.background=`linear-gradient(to right,var(--bd) ${p(s.lo)}%,var(--acc) ${p(s.lo)}%,var(--acc) ${p(s.hi)}%,var(--bd) ${p(s.hi)}%)`;
+  const full=s.lo<=s.min&&s.hi>=s.max;
+  const f=v=>k==="t"?fmtMin(v):k==="km"?v.toFixed(1)+" km":v+" m";
+  $({km:"kmV",dl:"dlV",t:"tV"}[k]).textContent=full?"tutti":f(s.lo)+" – "+f(s.hi);
+}
+function active(k){const s=SL[k];return s.lo>s.min||s.hi<s.max;}
+function setupRanges(){
+  const up=(v,st)=>Math.ceil(v/st)*st;
+  const kms=DATA.map(d=>d.km).filter(v=>v!=null),dls=DATA.map(d=>d.dislivello).filter(v=>v!=null);
+  SL.km.max=Math.max(5,up(Math.max(0,...kms),0.5));
+  SL.dl.max=Math.max(500,up(Math.max(0,...dls),50));
+  SL.t.max=Math.max(60,up(SL.km.max*40,15));
+  Object.keys(DUAL).forEach(initDual);
+}
+function updPace(){$("paceV").textContent=pace()+" min/km ("+(60/pace()).toFixed(1)+" km/h)";}
+function updDrive(){const v=+$("fDrive").value,mx=+$("fDrive").max;$("driveV").textContent=v>=mx?"nessun limite":"max "+fmtMin(v);}
+
+async function load(){
+  ERR="";
+  if(!API_URL){DATA=DEMO;$("demo").style.display="block";}
+  else{try{
+    const r=await fetch(API_URL);const t=await r.text();let j;
+    try{j=JSON.parse(t);}catch(e){throw new Error("risposta non JSON (accesso o errore dello script): "+t.slice(0,120).replace(/<[^>]+>/g," "));}
+    if(j.error)throw new Error(j.error);
+    DATA=j.items||[];LINKS=j;
+    if(!DATA.length)ERR="Lo script risponde ma non ci sono righe nel foglio.";
+  }catch(e){ERR="Errore nel caricamento: "+e.message;DATA=[];}}
+  if(LINKS.sheetUrl)$("lSheet").href=LINKS.sheetUrl;
+  if(LINKS.gpxFolderUrl)$("lFolder").href=LINKS.gpxFolderUrl;
+  const m=[...new Set(DATA.map(d=>d.montagna).filter(Boolean))].sort();
+  const cur=$("fMont").value;
+  $("fMont").innerHTML='<option value="">Tutte</option>'+m.map(x=>`<option>${x}</option>`).join("");$("fMont").value=cur;
+  setupRanges();
+  if(!POS){const s=localStorage.getItem("pos");if(s){try{const o=JSON.parse(s);setPos(o.lat,o.lon,o.label);return;}catch(e){}}}
+  render();
+}
+
+function setPos(lat,lon,label){
+  POS={lat,lon,label};localStorage.setItem("pos",JSON.stringify(POS));
+  $("status").textContent="Posizione: "+label+" ("+lat.toFixed(4)+", "+lon.toFixed(4)+")";
+  $("geoResults").style.display="none";computeDrive();
+}
+async function geocode(){
+  const q=$("addr").value.trim();if(!q)return;
+  $("status").textContent="Ricerca in corso...";
+  try{
+    const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&q="+encodeURIComponent(q));
+    const j=await r.json();
+    if(!j.length){$("status").textContent="Nessun risultato.";return;}
+    const nm=x=>x.display_name.split(",").slice(0,2).join(",");
+    if(j.length===1){setPos(+j[0].lat,+j[0].lon,nm(j[0]));return;}
+    const s=$("geoResults");s.style.display="block";
+    s.innerHTML='<option value="">Scegli il luogo...</option>'+j.map((x,i)=>`<option value="${i}">${x.display_name}</option>`).join("");
+    s.onchange=()=>{if(s.value==="")return;const x=j[+s.value];setPos(+x.lat,+x.lon,nm(x));};
+    $("status").textContent="Scegli uno dei risultati.";
+  }catch(e){$("status").textContent="Ricerca non disponibile.";}
+}
+function gps(){
+  if(!navigator.geolocation){$("status").textContent="GPS non disponibile.";return;}
+  $("status").textContent="Rilevo la posizione...";
+  navigator.geolocation.getCurrentPosition(p=>setPos(p.coords.latitude,p.coords.longitude,"posizione GPS"),
+    e=>$("status").textContent="GPS non riuscito: "+e.message,{enableHighAccuracy:true,timeout:15000});
+}
+async function computeDrive(){
+  DRIVE={};const pts=DATA.filter(d=>d.lat!=null&&d.lon!=null);
+  pts.forEach(d=>{const k=hav(POS.lat,POS.lon,d.lat,d.lon);DRIVE[d.index]={min:k*1.35/50*60,km:k*1.35,est:true};});
+  render();if(!pts.length)return;
+  try{
+    const co=[POS.lon+","+POS.lat].concat(pts.map(d=>d.lon+","+d.lat)).join(";");
+    const r=await fetch("https://router.project-osrm.org/table/v1/driving/"+co+"?sources=0&annotations=duration,distance");
+    const j=await r.json();
+    if(j.code==="Ok"){pts.forEach((d,i)=>{const t=j.durations[0][i+1],k=j.distances[0][i+1];if(t!=null)DRIVE[d.index]={min:t/60,km:k/1000,est:false};});render();}
+  }catch(e){}
+}
+
+function filtered(){
+  const dMax=+$("fDrive").max,drv=+$("fDrive").value,drvOn=drv<dMax;
+  const f={rif:$("fRif").value,cibo:$("fCibo").value,mont:$("fMont").value,park:$("fPark").value,fun:$("fFun").value,
+    diff:[...document.querySelectorAll(".fDiff:checked")].map(x=>x.value),noGpx:$("fNoGpx").checked};
+  const rng=(v,k)=>{if(!active(k))return true;if(v==null)return false;return v>=SL[k].lo&&v<=SL[k].hi;};
+  const out=[];
+  for(const d of DATA){
+    const w=walkMin(d),dr=DRIVE[d.index];
+    if(!f.noGpx&&d.km==null)continue;
+    if(drvOn&&(!dr||dr.min>drv))continue;
+    if(!rng(d.km,"km")||!rng(d.dislivello,"dl")||!rng(w,"t"))continue;
+    const rif=(d.rifugio||"").toLowerCase()==="si";
+    if(f.rif==="si"&&!rif)continue;if(f.rif==="no"&&rif)continue;
+    const c=(d.cibo||"").toLowerCase();
+    if(f.cibo==="buono"&&!["buono","ottimo"].includes(c))continue;
+    if(f.cibo==="ottimo"&&c!=="ottimo")continue;
+    if(f.mont&&d.montagna!==f.mont)continue;
+    if(f.park==="free"&&(d.parcheggio||"").toString().trim()!=="")continue;
+    const fun=(d.funivia||"").toLowerCase()==="si";
+    if(f.fun==="si"&&!fun)continue;if(f.fun==="no"&&fun)continue;
+    if(f.diff.length){const df=(d.difficolta||"").toUpperCase()||"?";if(!f.diff.includes(df))continue;}
+    out.push(d);
+  }
+  const s=$("sort").value,big=1e9;
+  const key={drive:d=>(DRIVE[d.index]||{min:big}).min,time:d=>walkMin(d)??big,dl:d=>d.dislivello??big,km:d=>d.km??big,idx:d=>+d.index};
+  return out.sort((a,b)=>key[s](a)-key[s](b));
+}
+
+function render(){
+  $("err").style.display=ERR?"block":"none";$("err").textContent=ERR;
+  updPace();updDrive();
+  Object.keys(MAPS).forEach(k=>{try{MAPS[k].remove();}catch(e){}delete MAPS[k];});
+  const L=filtered();$("count").textContent="Percorsi ("+L.length+")";
+  $("list").innerHTML=L.map(d=>{
+    const dr=DRIVE[d.index],w=walkMin(d),rif=(d.rifugio||"").toLowerCase()==="si";
+    const gm=(d.lat!=null)?`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}&travelmode=driving`:"";
+    const b=[d.montagna?`<span class="badge">${d.montagna}</span>`:"",d.difficolta?`<span class="badge">${d.difficolta}</span>`:"",
+      rif?`<span class="badge">Rifugio${d.cibo?" · cibo "+d.cibo:""}</span>`:"",
+      d.parcheggio?`<span class="badge">Parcheggio ${isNaN(+d.parcheggio)?"a pagamento":d.parcheggio+" €"}</span>`:"",
+      (d.funivia||"").toLowerCase()==="si"?`<span class="badge">Funivia</span>`:"",
+      d.km==null?`<span class="badge warn">GPX mancante</span>`:""].join("");
+    return `<div class="card"><h3>${d.index} · ${d.partenza||""} → ${d.arrivo||""}</h3>
+    <div class="sub">${d.tappe||""}</div><div>${b}</div>
+    <div class="stats"><div><b>${d.km!=null?d.km.toFixed(1)+" km":"n.d."}</b>percorso</div>
+    <div><b>${d.dislivello!=null?Math.round(d.dislivello)+" m":"n.d."}</b>dislivello</div>
+    <div><b>${fmtMin(w)}</b>cammino</div>
+    <div><b>${dr?fmtMin(dr.min):"n.d."}</b>in auto${dr?(dr.est?" (stima)":" · "+Math.round(dr.km)+" km"):""}</div></div>
+    ${d.commenti?`<div class="sub">${d.commenti}</div>`:""}
+    <div class="actions">${d.hasGpx?`<a href="#" onclick="dlGpx('${d.index}',this);return false">Scarica GPX</a><a class="sec" href="#" onclick="toggleMap('${d.index}');return false">${OPEN.has(d.index)?"Nascondi mappa":"Mappa"}</a>`:""}${gm?`<a class="sec" href="${gm}" target="_blank" rel="noopener">Naviga fin lì</a>`:""}${d.link?`<a class="sec" href="${String(d.link).split(/\s+/)[0]}" target="_blank" rel="noopener">Fonte</a>`:""}</div>
+    ${OPEN.has(d.index)?`<div class="map" id="map-${d.index}"></div>`:""}</div>`;
+  }).join("")||'<div class="sub">Nessun percorso con questi filtri.</div>';
+  OPEN.forEach(i=>{if($("map-"+i))drawMap(i);});
+}
+
+async function getGpx(idx){
+  if(GPX[idx])return GPX[idx];
+  const r=await fetch(API_URL+"?gpx="+idx);const j=await r.json();
+  if(j.error)throw new Error(j.error);
+  GPX[idx]=j;return j;
+}
+async function dlGpx(idx,el){
+  const old=el.textContent;el.textContent="Scarico...";
+  try{const j=await getGpx(idx);
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([j.content],{type:"application/gpx+xml"}));
+    a.download=j.name;document.body.appendChild(a);a.click();a.remove();
+  }catch(e){alert("Download non riuscito: "+e.message);}
+  el.textContent=old;
+}
+function toggleMap(idx){if(OPEN.has(idx))OPEN.delete(idx);else OPEN.add(idx);render();}
+async function drawMap(idx){
+  const el=$("map-"+idx);if(!el)return;
+  el.innerHTML='<div class="sub" style="padding:10px">Carico la traccia...</div>';
+  try{
+    const j=await getGpx(idx);
+    const doc=new DOMParser().parseFromString(j.content,"application/xml");
+    const t=[...doc.getElementsByTagName("trkpt")];
+    if(t.length<2)throw new Error("traccia vuota");
+    const step=Math.max(1,Math.floor(t.length/1500));
+    const pts=t.filter((_,i)=>i%step===0||i===t.length-1).map(p=>[+p.getAttribute("lat"),+p.getAttribute("lon")]);
+    if(!$("map-"+idx))return;
+    el.innerHTML="";
+    const m=L.map(el);MAPS[idx]=m;
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"&copy; OpenStreetMap",referrerPolicy:"strict-origin-when-cross-origin"}).addTo(m);
+    const line=L.polyline(pts,{color:"#d9480f",weight:4}).addTo(m);
+    L.circleMarker(pts[0],{radius:7,color:"#fff",weight:2,fillColor:"#2f6b4f",fillOpacity:1}).addTo(m).bindTooltip("Partenza");
+    m.fitBounds(line.getBounds(),{padding:[16,16]});
+  }catch(e){el.innerHTML='<div class="sub" style="padding:10px">Mappa non disponibile: '+e.message+'</div>';}
+}
+
+function reset(){
+  Object.keys(DUAL).forEach(initDual);
+  $("fDrive").value=$("fDrive").max;
+  document.querySelectorAll("select[id^=f]").forEach(x=>x.value="");
+  document.querySelectorAll(".fDiff").forEach(x=>x.checked=false);$("fNoGpx").checked=true;render();
+}
+
+$("btnSearch").onclick=geocode;$("addr").onkeydown=e=>{if(e.key==="Enter")geocode();};
+$("btnGps").onclick=gps;$("btnReset").onclick=reset;
+$("btnReload").onclick=()=>{$("settings").style.display="none";load();};
+$("gear").onclick=e=>{e.stopPropagation();const s=$("settings");s.style.display=s.style.display==="block"?"none":"block";};
+document.addEventListener("click",e=>{if(!$("settings").contains(e.target))$("settings").style.display="none";});
+$("pace").value=localStorage.getItem("pace")||20;
+$("pace").addEventListener("input",()=>{localStorage.setItem("pace",$("pace").value);render();});
+$("fDrive").addEventListener("input",render);
+document.querySelectorAll("select[id^=f],.fDiff,#fNoGpx,#sort").forEach(x=>x.addEventListener("input",render));
+load();
+</script>
+</body>
+</html>
